@@ -244,6 +244,16 @@ const TOPICS: Topic[] = [
         keywords: 'staff permisos rol vercel admin_emails',
       },
       {
+        id: 'instalar-app',
+        question: '¿Cómo se instala la web como app en el celular?',
+        steps: [
+          <>En Android, abrí la web en Chrome y tocá <b>Instalar la app</b> al final de la página, o el menú ⋮ → <b>Instalar aplicación</b>.</>,
+          <>En iPhone, abrila en Safari, tocá <b>Compartir</b> y después <b>Agregar a inicio</b>.</>,
+        ],
+        tip: 'La app siempre muestra datos en vivo. Sin internet aparece un aviso en lugar de puntajes viejos.',
+        keywords: 'pwa instalar celular android iphone inicio',
+      },
+      {
         id: 'navidad',
         question: '¿Cómo apago o fuerzo el tema navideño?',
         steps: [

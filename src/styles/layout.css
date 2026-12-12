@@ -558,6 +558,97 @@
   text-align: center;
 }
 
+/* Instalar la app (PWA) */
+.install-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  max-width: var(--container-wide);
+  margin: 0 auto;
+  padding: 16px var(--page-pad);
+  border-top: 1px solid var(--border-soft);
+}
+
+.install-app__text {
+  display: grid;
+  gap: 2px;
+}
+
+.install-app__text strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.install-app__text span {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.install-app__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: rgb(var(--green-rgb) / 0.12);
+  color: var(--green);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--speed) var(--ease);
+}
+
+.install-app__button:hover {
+  background: rgb(var(--green-rgb) / 0.2);
+}
+
+.install-app__button:focus-visible,
+.install-app__close:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.install-app__ios {
+  position: relative;
+  flex-basis: 100%;
+  margin: 0;
+  padding: 12px 44px 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.install-app__ios svg {
+  vertical-align: -2px;
+}
+
+.install-app__ios b {
+  color: var(--text);
+}
+
+.install-app__close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
 /* -------------------------------------------------------------------------- */
 /* Responsive                                                                 */
 /* -------------------------------------------------------------------------- */

@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { cn, getInitials } from '../lib/format';
 import { BrandLogo, ButtonLink, TeamLogo } from './ui';
 import { Garland, SeasonGreeting, SnowToggle, Snowfall } from './Seasonal';
+import { InstallApp } from './InstallApp';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Inicio', icon: Home, end: true },
@@ -312,6 +313,7 @@ function Footer() {
           </Link>
         </div>
       </div>
+      <InstallApp />
       <SeasonGreeting />
       {!loading && !isConfigured && (
         <div className="site-footer__demo">
