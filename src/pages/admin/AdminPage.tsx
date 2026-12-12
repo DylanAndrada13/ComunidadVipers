@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
   CalendarClock,
+  CircleHelp,
   Crown,
   ExternalLink,
   History,
@@ -41,6 +42,7 @@ import { ResultsTab } from './ResultsTab';
 import { ChampionsTab } from './ChampionsTab';
 import { HistoryTab } from './HistoryTab';
 import { SettingsTab } from './SettingsTab';
+import { HelpTab } from './HelpTab';
 
 type AdminTab =
   | 'panel'
@@ -49,7 +51,8 @@ type AdminTab =
   | 'resultados'
   | 'campeones'
   | 'historial'
-  | 'configuracion';
+  | 'configuracion'
+  | 'ayuda';
 
 const ADMIN_TABS: {
   id: AdminTab;
@@ -106,6 +109,13 @@ const ADMIN_TABS: {
     shortLabel: 'Config.',
     icon: Settings2,
     description: 'Textos, enlaces y datos públicos de la comunidad.',
+  },
+  {
+    id: 'ayuda',
+    label: 'Ayuda',
+    shortLabel: 'Ayuda',
+    icon: CircleHelp,
+    description: 'Guías paso a paso para usar el panel.',
   },
 ];
 
@@ -500,7 +510,12 @@ export function AdminPage() {
                 <h1>
                   Panel de control
                 </h1>
-                <p>{current.description}</p>
+                <p>
+                  {current.description}{' '}
+                  <button type="button" className="text-link" onClick={() => go('ayuda')}>
+                    ¿Primera vez? Mirá la ayuda
+                  </button>
+                </p>
               </div>
               <Dashboard go={go} />
             </>
@@ -518,6 +533,7 @@ export function AdminPage() {
           {tab === 'campeones' && <ChampionsTab />}
           {tab === 'historial' && <HistoryTab />}
           {tab === 'configuracion' && <SettingsTab />}
+          {tab === 'ayuda' && <HelpTab go={(target) => go(target)} />}
         </main>
       </div>
 

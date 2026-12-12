@@ -430,6 +430,7 @@ export function TournamentsTab({
               value={game}
               onChange={(event) => setGame(event.target.value)}
               placeholder="Free Fire"
+              maxLength={60}
               required
             />
             <Input
@@ -437,6 +438,7 @@ export function TournamentsTab({
               value={format}
               onChange={(event) => setFormat(event.target.value)}
               placeholder="5v5 - Eliminación Directa"
+              maxLength={80}
               required
             />
           </div>
@@ -489,7 +491,7 @@ export function TournamentsTab({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             rows={3}
-            maxLength={800}
+            maxLength={2000}
             placeholder="Presentación del torneo."
           />
           <Textarea

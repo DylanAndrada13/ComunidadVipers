@@ -238,15 +238,21 @@ export function useCountdown(target: Date | string | null) {
 export function Countdown({
   target,
   label,
+  doneLabel,
   className,
 }: {
   target?: Date | string | null;
   label?: string;
+  /** Texto que reemplaza a los ceros cuando la fecha ya pasó. */
+  doneLabel?: string;
   className?: string;
 }) {
   const resolved = useMemo(() => target ?? nextChristmasEve(new Date()), [target]);
   const time = useCountdown(resolved);
   if (!time) return null;
+  if (time.done && doneLabel) {
+    return <p className={cn('countdown countdown--done', className)}>{doneLabel}</p>;
+  }
   const units = [
     { value: time.days, label: time.days === 1 ? 'día' : 'días' },
     { value: time.hours, label: 'horas' },

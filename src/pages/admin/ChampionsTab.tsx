@@ -11,13 +11,14 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useAsync } from '../../hooks/useAsync';
 import {
+  adjustTeamPoints,
   deleteChampion,
   getAllApprovedRegistrations,
   getAdminChampions,
   getTournamentSummariesForAdmin,
   saveChampion,
 } from '../../lib/admin';
-import { formatDate } from '../../lib/format';
+import { formatDate, formatNumber } from '../../lib/format';
 import type { Champion, Registration, TournamentSummary } from '../../types';
 import {
   Alert,
@@ -50,6 +51,7 @@ export function ChampionsTab() {
   const [teamId, setTeamId] = useState('');
   const [title, setTitle] = useState('');
   const [highlighted, setHighlighted] = useState(true);
+  const [prizePoints, setPrizePoints] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -90,6 +92,7 @@ export function ChampionsTab() {
     setTeamId(firstTeam?.team_id ?? '');
     setTitle(available ? `Campeones del ${available.name}` : 'Campeón');
     setHighlighted(true);
+    setPrizePoints('');
     setFormError(null);
     setFormOpen(true);
   }
@@ -100,6 +103,7 @@ export function ChampionsTab() {
     setTeamId(champion.team_id);
     setTitle(champion.title);
     setHighlighted(champion.highlighted);
+    setPrizePoints('');
     setFormError(null);
     setFormOpen(true);
   }
@@ -131,6 +135,11 @@ export function ChampionsTab() {
       setFormError('El título debe tener al menos 3 caracteres.');
       return;
     }
+    const prize = prizePoints.trim() === '' ? 0 : Number(prizePoints);
+    if (!Number.isInteger(prize) || prize < 0 || prize > 100000) {
+      setFormError('Los puntos del premio tienen que ser un número entero entre 0 y 100.000.');
+      return;
+    }
     setSaving(true);
     try {
       await saveChampion(
@@ -142,7 +151,29 @@ export function ChampionsTab() {
         },
         user.id,
       );
-      setSuccess('Campeón guardado y destacado en la página principal.');
+      const tournamentName =
+        finishedTournaments.find((tournament) => tournament.id === tournamentId)?.name ?? 'torneo';
+      const teamName = teamOptions.find((option) => option.value === teamId)?.label ?? 'El equipo';
+      if (prize > 0) {
+        try {
+          const total = await adjustTeamPoints(teamId, prize, `Campeón de ${tournamentName}`);
+          setSuccess(
+            `Campeón guardado. ${teamName} sumó ${formatNumber(prize)} puntos (total: ${formatNumber(total)}).`,
+          );
+        } catch (err) {
+          setSuccess(
+            `Campeón guardado, pero no se pudieron sumar los puntos: ${
+              err instanceof Error ? err.message : 'error desconocido'
+            }. Sumalos desde Equipos.`,
+          );
+        }
+      } else {
+        setSuccess(
+          highlighted
+            ? 'Campeón guardado y destacado en la página principal.'
+            : 'Campeón guardado.',
+        );
+      }
       setFormOpen(false);
       reload();
     } catch (err) {
@@ -322,6 +353,20 @@ export function ChampionsTab() {
             placeholder="Campeones del Torneo Vipers #14"
             maxLength={120}
             required
+          />
+          <Input
+            label="Puntos para el campeón (opcional)"
+            type="number"
+            min={0}
+            step={1}
+            value={prizePoints}
+            onChange={(event) => setPrizePoints(event.target.value)}
+            placeholder="Ej. 100"
+            hint={
+              editing
+                ? 'Se suman de nuevo al guardar. Dejalo vacío si ya se los diste.'
+                : 'Se suman al ranking del equipo y quedan registrados en el historial.'
+            }
           />
           <label className="checkbox-field">
             <input

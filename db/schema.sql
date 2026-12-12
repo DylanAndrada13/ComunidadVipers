@@ -178,6 +178,14 @@ $$;
 
 create or replace function validate_match_result() returns trigger language plpgsql as $$
 begin
+  -- Si se elimina un equipo, el partido finalizado se conserva como historial.
+  if tg_op = 'UPDATE' and old.status = 'finished' and new.status = 'finished' and (
+       (old.team_a_id is not null and new.team_a_id is null and not exists (select 1 from teams where id = old.team_a_id))
+    or (old.team_b_id is not null and new.team_b_id is null and not exists (select 1 from teams where id = old.team_b_id))
+    or (old.winner_team_id is not null and new.winner_team_id is null and not exists (select 1 from teams where id = old.winner_team_id))
+  ) then
+    return new;
+  end if;
   if new.status = 'finished' then
     if new.team_a_id is null or new.team_b_id is null then
       raise exception 'Un partido finalizado debe tener dos equipos.';
@@ -227,6 +235,15 @@ drop trigger if exists trg_points_apply on point_movements;
 create trigger trg_points_apply after insert on point_movements for each row execute function apply_point_movement();
 drop trigger if exists trg_champions_validate on champions;
 create trigger trg_champions_validate before insert or update on champions for each row execute function validate_champion();
+
+-- Intentos de ingreso y registro (límite contra fuerza bruta).
+-- La API también la crea sola si no existe.
+create table if not exists auth_attempts (
+  id bigserial primary key,
+  key text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists auth_attempts_key_idx on auth_attempts (key, created_at desc);
 
 -- ---------------------------------------------------------------------------
 -- 4. VISTA DE RANKING (referencia; la API calcula la misma consulta)

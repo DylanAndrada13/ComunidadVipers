@@ -210,6 +210,132 @@ async function audit(
   );
 }
 
+// ----- Seguridad -------------------------------------------------------------
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OWN_IMAGE_RE = /^\/api\?img=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Imagen subida a esta misma web (`/api?img=...`). Los equipos solo pueden usar estas. */
+function ownImage(value: unknown, field: string): string | null {
+  const url = str(value, field, { max: 200, optional: true });
+  if (url && !OWN_IMAGE_RE.test(url)) throw new HttpError(400, `${field}: subí la imagen desde el formulario.`);
+  return url;
+}
+
+/** Imagen propia, de /brand o un enlace https (solo administradores). */
+function adminImage(value: unknown, field: string): string | null {
+  const url = str(value, field, { max: 500, optional: true });
+  if (url && !OWN_IMAGE_RE.test(url) && !/^\/brand\/[\w./-]+$/.test(url) && !/^https:\/\/[^\s"'<>]+$/i.test(url)) {
+    throw new HttpError(400, `${field}: tiene que ser una imagen subida o un enlace que empiece con https://.`);
+  }
+  return url;
+}
+
+/** Enlace público: solo http(s), nunca `javascript:` ni otros esquemas. */
+function webLink(value: unknown, field: string): string | null {
+  const url = str(value, field, { max: 300, optional: true });
+  if (!url) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new HttpError(400, `El enlace de ${field} no es válido.`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new HttpError(400, `El enlace de ${field} debe comenzar con http:// o https://.`);
+  }
+  return parsed.toString();
+}
+
+function uuid(value: unknown, field: string, optional = false): string | null {
+  const id = str(value, field, { max: 40, optional });
+  if (id && !UUID_RE.test(id)) throw new HttpError(400, `El campo ${field} no es válido.`);
+  return id;
+}
+
+function clientIp(req: IncomingMessage): string {
+  const real = req.headers['x-real-ip'];
+  if (typeof real === 'string' && real) return real.trim();
+  const forwarded = req.headers['x-forwarded-for'];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
+  return first || req.socket?.remoteAddress || 'desconocida';
+}
+
+/**
+ * Cambios de esquema posteriores a la primera instalación. Son idempotentes y se aplican
+ * una vez por instancia, así una base creada con una versión anterior de db/schema.sql
+ * se actualiza sola sin volver a correr `npm run db:setup`. Mantener en sincronía con schema.sql.
+ */
+const MIGRATIONS = [
+  `create table if not exists auth_attempts (
+     id bigserial primary key,
+     key text not null,
+     created_at timestamptz not null default now()
+   )`,
+  `create index if not exists auth_attempts_key_idx on auth_attempts (key, created_at desc)`,
+  `create or replace function validate_match_result() returns trigger language plpgsql as $fn$
+   begin
+     if tg_op = 'UPDATE' and old.status = 'finished' and new.status = 'finished' and (
+          (old.team_a_id is not null and new.team_a_id is null and not exists (select 1 from teams where id = old.team_a_id))
+       or (old.team_b_id is not null and new.team_b_id is null and not exists (select 1 from teams where id = old.team_b_id))
+       or (old.winner_team_id is not null and new.winner_team_id is null and not exists (select 1 from teams where id = old.winner_team_id))
+     ) then
+       return new;
+     end if;
+     if new.status = 'finished' then
+       if new.team_a_id is null or new.team_b_id is null then
+         raise exception 'Un partido finalizado debe tener dos equipos.';
+       end if;
+       if new.score_a is null or new.score_b is null then
+         raise exception 'Un partido finalizado debe tener marcador.';
+       end if;
+       if new.score_a = new.score_b then
+         raise exception 'Un partido finalizado no puede terminar empatado.';
+       end if;
+       new.winner_team_id := case when new.score_a > new.score_b then new.team_a_id else new.team_b_id end;
+     else
+       new.winner_team_id := null;
+     end if;
+     return new;
+   end;
+   $fn$`,
+];
+
+let migrated: Promise<void> | null = null;
+function migrate() {
+  migrated ??= (async () => {
+    for (const statement of MIGRATIONS) await q(statement);
+  })().catch((error) => {
+    migrated = null;
+    throw error;
+  });
+  return migrated;
+}
+const ensureAttemptsTable = migrate;
+
+/** Corta con 429 si la clave superó `max` intentos en los últimos `minutes` minutos. */
+async function checkLimit(key: string, max: number, minutes: number, message: string) {
+  await ensureAttemptsTable();
+  const row = await one<{ n: number }>(
+    `select count(*)::int as n from auth_attempts where key = $1 and created_at > now() - make_interval(mins => $2)`,
+    [key, minutes],
+  );
+  if ((row?.n ?? 0) >= max) throw new HttpError(429, message);
+}
+
+async function recordAttempt(...keys: string[]) {
+  await ensureAttemptsTable();
+  await q(
+    `with cleanup as (delete from auth_attempts where created_at < now() - interval '1 day')
+     insert into auth_attempts (key) select unnest($1::text[])`,
+    [keys],
+  );
+}
+
+async function clearAttempts(key: string) {
+  await q(`delete from auth_attempts where key = $1`, [key]);
+}
+
 async function teamOf(userId: string) {
   return one(`select * from teams where owner_id = $1`, [userId]);
 }
@@ -229,6 +355,9 @@ function friendlyDbError(error: unknown): HttpError | null {
   }
   if (e.code === '23514') return new HttpError(400, 'Algún dato no cumple las reglas (revisá fechas, cupos o puntos).');
   if (e.code === '23503') return new HttpError(400, 'Hay un dato relacionado que no existe.');
+  if (e.code === '22P02') return new HttpError(400, 'Algún identificador no es válido.');
+  if (e.code === '22001') return new HttpError(400, 'Algún texto es demasiado largo.');
+  if (e.code === '22007' || e.code === '22008') return new HttpError(400, 'Alguna fecha no es válida.');
   return null;
 }
 
@@ -246,7 +375,7 @@ function teamInput(params: Params) {
   return {
     name: str(params.name, 'Nombre del equipo', { min: 3, max: 40 })!,
     description: str(params.description, 'Descripción', { max: 280, optional: true }),
-    logo_url: str(params.logo_url, 'Escudo', { max: 500, optional: true }),
+    logo_url: ownImage(params.logo_url, 'Escudo'),
   };
 }
 
@@ -255,7 +384,7 @@ function tournamentInput(params: Params) {
     name: str(params.name, 'Nombre', { min: 3, max: 80 })!,
     description: str(params.description, 'Descripción', { max: 2000, optional: true }),
     rules: str(params.rules, 'Reglas', { max: 8000, optional: true }),
-    image_url: str(params.image_url, 'Imagen', { max: 500, optional: true }),
+    image_url: adminImage(params.image_url, 'Imagen'),
     game: str(params.game, 'Juego', { max: 60 })!,
     format: str(params.format, 'Formato', { max: 80 })!,
     status: oneOf(params.status, 'Estado', ['upcoming', 'ongoing', 'finished'] as const),
@@ -268,11 +397,11 @@ function tournamentInput(params: Params) {
 
 function matchInput(params: Params) {
   return {
-    tournament_id: str(params.tournament_id, 'Torneo')!,
+    tournament_id: uuid(params.tournament_id, 'Torneo')!,
     round_name: str(params.round_name, 'Ronda', { min: 1, max: 60 })!,
     match_order: int(params.match_order, 'Orden', { min: 0, max: 10_000 })!,
-    team_a_id: str(params.team_a_id, 'Equipo A', { optional: true }),
-    team_b_id: str(params.team_b_id, 'Equipo B', { optional: true }),
+    team_a_id: uuid(params.team_a_id, 'Equipo A', true),
+    team_b_id: uuid(params.team_b_id, 'Equipo B', true),
     score_a: int(params.score_a, 'Marcador A', { min: 0, max: 999, optional: true }),
     score_b: int(params.score_b, 'Marcador B', { min: 0, max: 999, optional: true }),
     status: oneOf(params.status, 'Estado', ['scheduled', 'live', 'finished'] as const),
@@ -372,9 +501,13 @@ const actions: Record<string, Action> = {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Ingresá un correo válido.');
     const password = typeof ctx.params.password === 'string' ? ctx.params.password : '';
     if (password.length < 8) throw new HttpError(400, 'La contraseña debe tener al menos 8 caracteres.');
-    if (password.length > 200) throw new HttpError(400, 'La contraseña es demasiado larga.');
+    if (Buffer.byteLength(password, 'utf8') > 72) throw new HttpError(400, 'La contraseña puede tener hasta 72 caracteres.');
     const captainName = str(ctx.params.captainName, 'Nombre del capitán', { min: 2, max: 60 })!;
     const team = teamInput({ name: ctx.params.teamName, description: ctx.params.description });
+
+    const ipKey = `signup:${clientIp(ctx.req)}`;
+    await checkLimit(ipKey, 8, 60, 'Se crearon demasiadas cuentas desde esta conexión. Probá de nuevo en una hora.');
+    await recordAttempt(ipKey);
 
     if (await one(`select 1 from users where email = $1`, [email])) {
       throw new HttpError(409, 'Ya existe una cuenta registrada con ese correo.');
@@ -408,7 +541,12 @@ const actions: Record<string, Action> = {
 
   signIn: async (ctx) => {
     const email = str(ctx.params.email, 'Correo', { max: 200 })!.toLowerCase();
-    const password = typeof ctx.params.password === 'string' ? ctx.params.password : '';
+    const password = typeof ctx.params.password === 'string' ? ctx.params.password.slice(0, 200) : '';
+    const emailKey = `login:${email}`;
+    const ipKey = `login-ip:${clientIp(ctx.req)}`;
+    const tooMany = 'Demasiados intentos fallidos. Esperá 15 minutos y probá de nuevo.';
+    await checkLimit(emailKey, 8, 15, tooMany);
+    await checkLimit(ipKey, 30, 15, tooMany);
     const found = await one<{ id: string; password_hash: string; role: string }>(
       `select id, password_hash, role from users where email = $1`,
       [email],
@@ -416,11 +554,14 @@ const actions: Record<string, Action> = {
     if (!found) {
       // Mismo costo que una comparación real para no revelar qué correos existen.
       await bcrypt.hash(password || 'x', 10);
+      await recordAttempt(emailKey, ipKey);
       throw new HttpError(401, 'Correo o contraseña incorrectos.');
     }
     if (!(await bcrypt.compare(password, found.password_hash))) {
+      await recordAttempt(emailKey, ipKey);
       throw new HttpError(401, 'Correo o contraseña incorrectos.');
     }
+    await clearAttempts(emailKey);
     if (found.role !== 'admin' && adminEmails().includes(email)) {
       await q(`update users set role = 'admin' where id = $1`, [found.id]);
     }
@@ -515,6 +656,13 @@ const actions: Record<string, Action> = {
     const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
     if (!match) throw new HttpError(400, 'El archivo debe ser una imagen PNG, JPG, WEBP o GIF.');
     if (match[2].length > 1_500_000) throw new HttpError(413, 'La imagen es demasiado pesada (máx. ~1 MB después de comprimir).');
+    const recent = await one<{ n: number }>(
+      `select count(*)::int as n from images where uploaded_by = $1 and created_at > now() - interval '1 hour'`,
+      [user.id],
+    );
+    if ((recent?.n ?? 0) >= (user.role === 'admin' ? 100 : 20)) {
+      throw new HttpError(429, 'Subiste demasiadas imágenes en la última hora. Probá más tarde.');
+    }
     const row = await one<{ id: string }>(
       `insert into images (content_type, data, uploaded_by) values ($1, $2, $3) returning id`,
       [match[1], match[2], user.id],
@@ -708,7 +856,7 @@ const actions: Record<string, Action> = {
     const admin = requireAdmin(ctx);
     const tournamentId = str(ctx.params.tournament_id, 'Torneo')!;
     const teamId = str(ctx.params.team_id, 'Equipo')!;
-    const title = str(ctx.params.title, 'Título', { min: 3, max: 80 })!;
+    const title = str(ctx.params.title, 'Título', { min: 3, max: 120 })!;
     const highlighted = Boolean(ctx.params.highlighted);
     const row = await one<{ id: string }>(
       `insert into champions (tournament_id, team_id, title, highlighted, created_by)
@@ -744,11 +892,14 @@ const actions: Record<string, Action> = {
       tagline: str(p.tagline, 'Lema', { max: 120, optional: true }) ?? '',
       description: str(p.description, 'Descripción', { max: 400, optional: true }) ?? '',
       about_text: str(p.about_text, 'Sobre nosotros', { max: 2400, optional: true }) ?? '',
-      whatsapp_url: str(p.whatsapp_url, 'WhatsApp', { max: 300, optional: true }),
-      instagram_url: str(p.instagram_url, 'Instagram', { max: 300, optional: true }),
-      tiktok_url: str(p.tiktok_url, 'TikTok', { max: 300, optional: true }),
+      whatsapp_url: webLink(p.whatsapp_url, 'WhatsApp'),
+      instagram_url: webLink(p.instagram_url, 'Instagram'),
+      tiktok_url: webLink(p.tiktok_url, 'TikTok'),
       contact_email: str(p.contact_email, 'Email', { max: 200, optional: true }),
     };
+    if (values.contact_email && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(values.contact_email)) {
+      throw new HttpError(400, 'El email de contacto no es válido.');
+    }
     const old = await one(`select * from community_settings where id = 1`);
     const row = await one(
       `insert into community_settings (id, community_name, tagline, description, about_text, whatsapp_url,
@@ -800,16 +951,19 @@ function send(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.end(JSON.stringify(body));
 }
 
 async function serveImage(res: ServerResponse, id: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return send(res, 400, { error: 'Imagen inválida.' });
+  if (!UUID_RE.test(id)) return send(res, 400, { error: 'Imagen inválida.' });
   const row = await one<{ content_type: string; data: string }>(`select content_type, data from images where id = $1`, [id]);
   if (!row) return send(res, 404, { error: 'Imagen no encontrada.' });
   res.statusCode = 200;
   res.setHeader('Content-Type', row.content_type);
   res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   res.end(Buffer.from(row.data, 'base64'));
 }
 
@@ -822,15 +976,30 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       return send(res, 200, { configured: isDatabaseConfigured() });
     }
     if (req.method !== 'POST') return send(res, 405, { error: 'Método no permitido.' });
+    if (!String(req.headers['content-type'] ?? '').includes('application/json')) {
+      return send(res, 415, { error: 'Formato de solicitud no válido.' });
+    }
+    const origin = req.headers.origin;
+    if (origin) {
+      const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '');
+      let originHost = '';
+      try {
+        originHost = new URL(origin).host;
+      } catch {
+        // origen ilegible: se rechaza abajo
+      }
+      if (!host || originHost !== host) return send(res, 403, { error: 'Origen no permitido.' });
+    }
 
     const body = await readBody(req);
     const name = typeof body.action === 'string' ? body.action : '';
     const action = Object.prototype.hasOwnProperty.call(actions, name) ? actions[name] : undefined;
-    if (!action) return send(res, 404, { error: `Acción desconocida: ${name}` });
+    if (!action) return send(res, 404, { error: 'Acción desconocida.' });
     if (name !== 'status' && !isDatabaseConfigured()) {
       return send(res, 503, { error: 'La base de datos no está configurada (falta DATABASE_URL).', code: 'not_configured' });
     }
 
+    if (name !== 'status') await migrate();
     const user = name === 'status' ? null : await getSessionUser(req);
     const params = (body.params && typeof body.params === 'object' ? body.params : {}) as Params;
     const data = await action({ req, res, user, params });

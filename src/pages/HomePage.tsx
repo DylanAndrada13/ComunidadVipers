@@ -105,7 +105,7 @@ export function HomePage() {
                 <p className="event-ticket__format">
                   {next.game}, {next.format}
                 </p>
-                <Countdown target={next.start_at} label={`Tiempo hasta ${next.name}`} />
+                <Countdown target={next.start_at} label={`Tiempo hasta ${next.name}`} doneLabel="Ya empezó" />
                 <div className="event-ticket__slots">
                   <span>
                     {next.registration_count} de {next.max_teams} equipos inscriptos
@@ -127,7 +127,7 @@ export function HomePage() {
                 <p className="event-ticket__format">
                   Todavía no hay torneo anunciado. Mientras tanto, preparate con tu equipo.
                 </p>
-                <Countdown label="Tiempo hasta Nochebuena" />
+                <Countdown label="Tiempo hasta Nochebuena" doneLabel="¡Feliz Navidad!" />
                 <ButtonLink to="/comunidad" block variant="outline" icon={<Users size={18} />}>
                   Sumarme a la comunidad
                 </ButtonLink>

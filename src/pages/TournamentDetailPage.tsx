@@ -222,6 +222,17 @@ export function TournamentDetailPage() {
         </ButtonLink>
       );
     }
+    if (isAdmin) {
+      return (
+        <ButtonLink
+          to={`/admin?tab=torneos&edit=${tournament.id}`}
+          variant="outline"
+          icon={<ShieldCheck size={17} />}
+        >
+          Gestionar en el panel
+        </ButtonLink>
+      );
+    }
     if (!myTeam) {
       return (
         <ButtonLink to="/completar-equipo" icon={<ShieldCheck size={17} />}>
@@ -326,7 +337,11 @@ export function TournamentDetailPage() {
           {tournament.status === 'upcoming' && (
             <div className="tournament-hero__timer snowcap">
               <span>Empieza en</span>
-              <Countdown target={tournament.start_at} label={`Tiempo hasta ${tournament.name}`} />
+              <Countdown
+                target={tournament.start_at}
+                label={`Tiempo hasta ${tournament.name}`}
+                doneLabel="Ya empezó"
+              />
             </div>
           )}
         </section>
