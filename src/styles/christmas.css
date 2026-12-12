@@ -1,0 +1,215 @@
+/* ========================================================================== */
+/* Capa navideña (se activa sola en diciembre; ver SEASONAL_THEME)            */
+/* ========================================================================== */
+
+/* Guirnalda de luces colgando del header ----------------------------------- */
+.garland {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 34px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.garland__wire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 34px;
+}
+
+.garland__wire path {
+  fill: none;
+  stroke: #2f5a48;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.garland__bulbs {
+  position: absolute;
+  inset: 0;
+}
+
+.garland__bulb {
+  position: absolute;
+  width: 9px;
+  height: 13px;
+  margin-left: -4.5px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--bulb);
+  box-shadow: 0 0 10px 2px var(--bulb-glow), 0 0 2px var(--bulb);
+  animation: twinkle 2.4s ease-in-out infinite;
+}
+
+/* casquillo */
+.garland__bulb::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 2px;
+  width: 5px;
+  height: 4px;
+  border-radius: 1px;
+  background: #2b4a3d;
+}
+
+.garland__bulb--berry {
+  --bulb: #ff4d63;
+  --bulb-glow: rgb(255 77 99 / 0.55);
+}
+
+.garland__bulb--gold {
+  --bulb: #ffd56b;
+  --bulb-glow: rgb(255 213 107 / 0.55);
+}
+
+.garland__bulb--green {
+  --bulb: #46f09c;
+  --bulb-glow: rgb(70 240 156 / 0.5);
+}
+
+.garland__bulb--ice {
+  --bulb: #a9dcff;
+  --bulb-glow: rgb(169 220 255 / 0.5);
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    filter: brightness(1.1);
+  }
+  50% {
+    opacity: 0.45;
+    filter: brightness(0.7);
+    box-shadow: 0 0 3px 0 var(--bulb-glow);
+  }
+}
+
+/* Nieve ------------------------------------------------------------------ */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.snow-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--muted);
+  transition: color var(--speed) var(--ease), border-color var(--speed) var(--ease),
+    background-color var(--speed) var(--ease);
+}
+
+.snow-toggle:hover {
+  border-color: rgb(var(--blue-rgb) / 0.5);
+  color: var(--blue);
+}
+
+.snow-toggle.is-on {
+  border-color: rgb(var(--blue-rgb) / 0.45);
+  background: var(--blue-dim);
+  color: #dff1ff;
+}
+
+/* Cuenta regresiva --------------------------------------------------------- */
+.countdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.countdown__unit {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 4px 10px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--radius-md);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.countdown__unit strong {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown__unit span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Saludo del footer ------------------------------------------------------- */
+.season-greeting {
+  padding: 14px var(--page-pad);
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+}
+
+.season-greeting::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--berry);
+  box-shadow: 14px 0 0 var(--gold), 28px 0 0 var(--green);
+  vertical-align: 1px;
+  margin-right: 38px;
+}
+
+/* Nieve acumulada sobre bloques destacados -------------------------------- */
+.snowcap {
+  position: relative;
+}
+
+.snowcap::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 18px;
+  right: 18px;
+  z-index: 3;
+  height: 14px;
+  pointer-events: none;
+  background:
+    radial-gradient(12px 8px at 8% 60%, #f4f8f6 98%, transparent 100%),
+    radial-gradient(18px 9px at 22% 50%, #eef4f1 98%, transparent 100%),
+    radial-gradient(14px 7px at 38% 62%, #f4f8f6 98%, transparent 100%),
+    radial-gradient(22px 9px at 55% 52%, #eef4f1 98%, transparent 100%),
+    radial-gradient(14px 7px at 72% 60%, #f4f8f6 98%, transparent 100%),
+    radial-gradient(18px 8px at 88% 54%, #eef4f1 98%, transparent 100%),
+    linear-gradient(#eef4f1, #eef4f1) 0 9px / 100% 5px no-repeat;
+  border-radius: 8px 8px 4px 4px;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
+}
+
+@media (max-width: 960px) {
+  .garland__bulb:nth-child(2n) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garland__bulb {
+    animation: none;
+  }
+}

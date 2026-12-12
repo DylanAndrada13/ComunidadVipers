@@ -1,0 +1,97 @@
+@import url('https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;600;700;800;900&family=Chakra+Petch:ital,wght@0,400;0,500;0,600;0,700;1,500&display=swap');
+
+/*
+ * Sistema visual "Noche de Vipers"
+ * Base: noche de pino (verde muy oscuro con matiz azulado), nieve como texto,
+ * verde víbora como marca. Acentos de temporada: rojo arándano y dorado adorno.
+ * Display: Big Shoulders Display (condensada, de cartel deportivo).
+ * Texto: Chakra Petch (técnica, legible en tamaños chicos).
+ */
+:root {
+  /* Tipografía */
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', 'Segoe UI', sans-serif;
+  --font-body: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+
+  /* Canales RGB para transparencias: rgb(var(--green-rgb) / 0.2) */
+  --green-rgb: 43 227 138;
+  --gold-rgb: 245 196 81;
+  --red-rgb: 255 96 110;
+  --berry-rgb: 226 56 77;
+  --blue-rgb: 140 200 255;
+  --night-rgb: 6 18 16;
+  --frost-rgb: 190 240 215;
+
+  /* Fondo y superficies */
+  --bg: #061210;
+  --bg-deep: #040c0a;
+  --bg-soft: #0a1b17;
+  --bg-panel: rgb(12 31 26 / 0.78);
+  --bg-panel-solid: #0c1f1a;
+  --bg-elevated: #112821;
+  --bg-input: rgb(4 12 10 / 0.86);
+
+  /* Verde víbora (marca) */
+  --green: #2be38a;
+  --green-bright: #6ff0b0;
+  --green-soft: #b5f7d6;
+  --green-deep: #16b36a;
+  --green-dark: #0c6b41;
+  --green-dim: rgb(var(--green-rgb) / 0.11);
+  --green-faint: rgb(var(--green-rgb) / 0.05);
+
+  /* Texto (nieve) */
+  --text: #f1f5ee;
+  --text-dim: #c3d2ca;
+  --muted: #8fa69b;
+  --muted-2: #6b7f75;
+  --ink: #03140c;
+
+  /* Acentos */
+  --gold: #f5c451;
+  --gold-soft: #ffe3a3;
+  --gold-deep: #a9781a;
+  --gold-dim: rgb(var(--gold-rgb) / 0.11);
+  --berry: #e2384d;
+  --berry-soft: #ff8a98;
+  --berry-dim: rgb(var(--berry-rgb) / 0.13);
+  --blue: #8cc8ff;
+  --blue-dim: rgb(var(--blue-rgb) / 0.12);
+  --silver: #d3dfd8;
+  --danger: #ff606e;
+  --danger-soft: #ffa3ab;
+  --danger-dim: rgb(var(--red-rgb) / 0.11);
+
+  /* Bordes */
+  --border: rgb(var(--frost-rgb) / 0.13);
+  --border-soft: rgb(255 255 255 / 0.06);
+  --border-strong: rgb(var(--green-rgb) / 0.45);
+
+  /* Radios con jerarquía: chips < controles < tarjetas < bloques */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 26px;
+  --radius-pill: 999px;
+
+  /* Sombras y brillos */
+  --shadow-panel: 0 28px 60px -40px rgb(0 0 0 / 0.95);
+  --shadow-float: 0 22px 50px -20px rgb(0 0 0 / 0.85);
+  --glow-green: 0 0 26px rgb(var(--green-rgb) / 0.22);
+  --glow-green-strong: 0 0 36px rgb(var(--green-rgb) / 0.38);
+  --glow-gold: 0 0 26px rgb(var(--gold-rgb) / 0.24);
+  --glow-berry: 0 0 26px rgb(var(--berry-rgb) / 0.28);
+
+  /* Medidas */
+  --container: 1240px;
+  --container-wide: 1320px;
+  --header-height: 84px;
+  --page-pad: clamp(16px, 3vw, 28px);
+
+  /* Movimiento */
+  --ease: cubic-bezier(0.22, 0.75, 0.28, 1);
+  --speed: 180ms;
+
+  color-scheme: dark;
+}
