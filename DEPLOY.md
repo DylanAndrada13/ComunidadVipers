@@ -42,12 +42,18 @@ git push -u origin main
 
 ## 3. Crear la base de datos Neon desde Vercel
 
-1. En el proyecto de Vercel: pestaña **Storage → Create Database → Neon (Serverless Postgres)**.
-2. Elegí el plan **Free**, la región más cercana (por ejemplo `São Paulo` o `Washington D.C.`) y aceptá.
-3. Conectala al proyecto marcando los entornos **Production**, **Preview** y **Development**.
+Vercel ya no tiene un botón **Create Database** propio (Vercel Postgres se discontinuó). Las bases se instalan desde el **Marketplace**:
+
+1. En el panel de Vercel, menú lateral **Integrations → Browse Marketplace** (o directo: https://vercel.com/marketplace/neon).
+2. Elegí **Neon** y tocá **Install**.
+3. Elegí la región más cercana (por ejemplo `São Paulo` o `Washington D.C.`), el plan **Free** y tocá **Continue**.
+4. Poné un nombre (por ejemplo `vipers-db`) y tocá **Create**. Te lleva a **Storage**, donde ya aparece la base.
+5. En esa base, entrá a **Projects → Connect Project**, elegí `comunidad-vipers` y marcá **Production**, **Preview** y **Development**.
 
 Vercel crea sola la variable `DATABASE_URL` (y otras `PG*` que no hacen falta tocar).
 
+> Por terminal es lo mismo: `npx vercel integration add neon`.
+>
 > Alternativa sin la integración: creá la base en https://console.neon.tech, copiá la *connection string* (botón **Connect**) y cargala a mano como `DATABASE_URL` en el paso 4.
 
 ## 4. Variables de entorno en Vercel
@@ -68,7 +74,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 
 Opción A, desde tu PC (recomendada):
 
-1. En Vercel: **Storage → tu base Neon → .env.local / Quickstart** y copiá el valor de `DATABASE_URL`.
+1. En Vercel: **Storage → tu base Neon → Getting Started** (o **Settings → Environment Variables** del proyecto) y copiá el valor de `DATABASE_URL`.
 2. Pegalo en el archivo `.env.local` del proyecto (la línea `DATABASE_URL=` ya existe; `AUTH_SECRET` ya viene generado).
 3. Corré:
 

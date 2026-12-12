@@ -61,6 +61,43 @@ const LOG_SELECT = `
   from admin_logs l
   left join users u on u.id = l.admin_id`;
 
+/** Los equipos de cuentas administradoras no se muestran en listas ni ranking. */
+const visibleTeam = (alias: string) =>
+  `not exists (select 1 from users au where au.id = ${alias}.owner_id and au.role = 'admin')`;
+
+/** Ranking sin equipos de administradores (misma lógica que la vista `ranking`). */
+const RANKING = `(
+  with registration_stats as (
+    select team_id, count(*)::integer as tournaments_played
+    from tournament_registrations where status = 'approved' group by team_id
+  ),
+  match_stats as (
+    select team_id,
+           count(*) filter (where is_winner)::integer as wins,
+           count(*) filter (where not is_winner)::integer as losses
+    from (
+      select team_a_id as team_id, winner_team_id = team_a_id as is_winner
+      from matches where status = 'finished' and team_a_id is not null and team_b_id is not null
+      union all
+      select team_b_id as team_id, winner_team_id = team_b_id as is_winner
+      from matches where status = 'finished' and team_a_id is not null and team_b_id is not null
+    ) played
+    group by team_id
+  )
+  select t.id, t.name, t.slug, t.description, t.logo_url, t.points,
+    coalesce(r.tournaments_played, 0) as tournaments_played,
+    coalesce(m.wins, 0) as wins,
+    coalesce(m.losses, 0) as losses,
+    (case when coalesce(m.wins, 0) + coalesce(m.losses, 0) > 0
+          then round(100.0 * coalesce(m.wins, 0) / (coalesce(m.wins, 0) + coalesce(m.losses, 0)), 1)
+          else 0 end)::float8 as win_rate,
+    (row_number() over (order by t.points desc, coalesce(m.wins, 0) desc, t.name asc))::integer as position
+  from teams t
+  left join registration_stats r on r.team_id = t.id
+  left join match_stats m on m.team_id = t.id
+  where ${visibleTeam('t')}
+) ranking`;
+
 // ---------------------------------------------------------------------------
 // Utilidades
 // ---------------------------------------------------------------------------
@@ -251,11 +288,11 @@ const actions: Record<string, Action> = {
     const [stats, next, topTeams, champions] = await Promise.all([
       one<{ tournaments: number; teams: number; champions: number }>(
         `select (select count(*)::int from tournaments where status = 'finished') as tournaments,
-                (select count(*)::int from teams) as teams,
+                (select count(*)::int from teams t where ${visibleTeam('t')}) as teams,
                 (select count(*)::int from champions) as champions`,
       ),
       one(`${TOURNAMENT_SUMMARY_SELECT} where tr.status = 'upcoming' order by tr.start_at asc limit 1`),
-      q(`select * from ranking order by position asc limit 3`),
+      q(`select * from ${RANKING} order by position asc limit 3`),
       q(`${CHAMPION_SELECT} order by c.created_at desc limit 4`),
     ]);
     return {
@@ -267,19 +304,20 @@ const actions: Record<string, Action> = {
     };
   },
 
-  ranking: async () => q(`select * from ranking order by position asc`),
+  ranking: async () => q(`select * from ${RANKING} order by position asc`),
 
   championHistory: async () => q(`${CHAMPION_SELECT} order by c.created_at desc`),
 
   teamProfile: async ({ params }) => {
     const slug = str(params.slug, 'slug')!;
     const team = await one<{ id: string }>(
-      `select id, owner_id, name, slug, description, logo_url, points, created_at, updated_at from teams where slug = $1`,
+      `select id, owner_id, name, slug, description, logo_url, points, created_at, updated_at
+       from teams t where slug = $1 and ${visibleTeam('t')}`,
       [slug],
     );
     if (!team) return null;
     const [ranking, matches, champions, registrations] = await Promise.all([
-      one(`select * from ranking where id = $1`, [team.id]),
+      one(`select * from ${RANKING} where id = $1`, [team.id]),
       q(`${MATCH_SELECT} where m.team_a_id = $1 or m.team_b_id = $1 order by m.scheduled_at desc nulls last`, [team.id]),
       q(`${CHAMPION_SELECT} where c.team_id = $1 order by c.created_at desc`, [team.id]),
       q(
@@ -326,7 +364,7 @@ const actions: Record<string, Action> = {
   // ----- Cuenta -----------------------------------------------------------
   me: async ({ user }) => {
     if (!user) return { user: null, team: null };
-    return { user, team: await teamOf(user.id) };
+    return { user, team: user.role === 'admin' ? null : await teamOf(user.id) };
   },
 
   signUp: async (ctx) => {
@@ -341,24 +379,28 @@ const actions: Record<string, Action> = {
     if (await one(`select 1 from users where email = $1`, [email])) {
       throw new HttpError(409, 'Ya existe una cuenta registrada con ese correo.');
     }
-    if (await one(`select 1 from teams where lower(name) = lower($1)`, [team.name])) {
+    if (!adminEmails().includes(email) && (await one(`select 1 from teams where lower(name) = lower($1)`, [team.name]))) {
       throw new HttpError(409, 'Ya existe un equipo con ese nombre.');
     }
 
     const hash = await bcrypt.hash(password, 10);
     const role = adminEmails().includes(email) ? 'admin' : 'team';
-    const slug = await uniqueSlug('teams', team.name);
     const sql = db();
-    const [users] = await sql.transaction([
-      sql.query(
-        `insert into users (email, password_hash, captain_name, role) values ($1, $2, $3, $4) returning id`,
-        [email, hash, captainName, role],
-      ),
-      sql.query(
-        `insert into teams (owner_id, name, slug, description) select id, $2, $3, $4 from users where email = $1`,
-        [email, team.name, slug, team.description],
-      ),
-    ]);
+    const insertUser = sql.query(
+      `insert into users (email, password_hash, captain_name, role) values ($1, $2, $3, $4) returning id`,
+      [email, hash, captainName, role],
+    );
+    // Las cuentas administradoras no tienen equipo público.
+    const [users] =
+      role === 'admin'
+        ? await sql.transaction([insertUser])
+        : await sql.transaction([
+            insertUser,
+            sql.query(
+              `insert into teams (owner_id, name, slug, description) select id, $2, $3, $4 from users where email = $1`,
+              [email, team.name, await uniqueSlug('teams', team.name), team.description],
+            ),
+          ]);
     const userId = (users as { id: string }[])[0].id;
     await setSessionCookie(ctx.req, ctx.res, userId);
     return { ok: true };
@@ -393,6 +435,7 @@ const actions: Record<string, Action> = {
 
   ensureTeam: async (ctx) => {
     const user = requireUser(ctx);
+    if (user.role === 'admin') throw new HttpError(400, 'Las cuentas de administrador no tienen equipo.');
     const existing = await teamOf(user.id);
     if (existing) return existing;
     const input = teamInput({ name: ctx.params.teamName, description: ctx.params.description });
@@ -421,6 +464,7 @@ const actions: Record<string, Action> = {
   register: async (ctx) => {
     const user = requireUser(ctx);
     const tournamentId = str(ctx.params.tournamentId, 'torneo')!;
+    if (user.role === 'admin') throw new HttpError(400, 'Las cuentas de administrador no se inscriben en torneos.');
     const team = await teamOf(user.id);
     if (!team) throw new HttpError(400, 'Primero tenés que registrar tu equipo.');
     const tournament = await one<{ status: string; registration_open: boolean; start_at: string; max_teams: number }>(
@@ -484,11 +528,11 @@ const actions: Record<string, Action> = {
     const [counts, recent, teamList, logs] = await Promise.all([
       one<{ tournaments: number; teams: number; champions: number }>(
         `select (select count(*)::int from tournaments) as tournaments,
-                (select count(*)::int from teams) as teams,
+                (select count(*)::int from teams t where ${visibleTeam('t')}) as teams,
                 (select count(*)::int from champions) as champions`,
       ),
       q(`select * from tournaments order by created_at desc limit 5`),
-      q(`select * from teams order by points desc, name asc`),
+      q(`select * from teams t where ${visibleTeam('t')} order by points desc, name asc`),
       q(`${LOG_SELECT} order by l.created_at desc limit 6`),
     ]);
     return {
@@ -506,6 +550,7 @@ const actions: Record<string, Action> = {
       `select t.*, case when u.id is null then null
               else json_build_object('email', u.email, 'captain_name', u.captain_name) end as owner
        from teams t left join users u on u.id = t.owner_id
+       where ${visibleTeam('t')}
        order by t.points desc, t.name asc`,
     );
   },
@@ -728,7 +773,7 @@ const actions: Record<string, Action> = {
 
   rankingForAdmin: async (ctx) => {
     requireAdmin(ctx);
-    return q(`select * from ranking order by position asc`);
+    return q(`select * from ${RANKING} order by position asc`);
   },
 };
 

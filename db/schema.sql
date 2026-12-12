@@ -229,7 +229,7 @@ drop trigger if exists trg_champions_validate on champions;
 create trigger trg_champions_validate before insert or update on champions for each row execute function validate_champion();
 
 -- ---------------------------------------------------------------------------
--- 4. VISTA DE RANKING
+-- 4. VISTA DE RANKING (referencia; la API calcula la misma consulta)
 -- ---------------------------------------------------------------------------
 create or replace view ranking as
 with registration_stats as (
@@ -262,7 +262,9 @@ select
   (row_number() over (order by t.points desc, coalesce(m.wins, 0) desc, t.name asc))::integer as position
 from teams t
 left join registration_stats r on r.team_id = t.id
-left join match_stats m on m.team_id = t.id;
+left join match_stats m on m.team_id = t.id
+-- Los equipos de cuentas administradoras no compiten.
+where not exists (select 1 from users au where au.id = t.owner_id and au.role = 'admin');
 
 -- ---------------------------------------------------------------------------
 -- 5. PRIMER ADMINISTRADOR
